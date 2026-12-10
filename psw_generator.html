@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mnemonic Password Generator, v1.3 By Gustavo Salazar</title>
+
+<!-- Monospace face for passwords (0/O and 1/l/I read cleanly). Falls back to
+     the system monospace if the CDN is unavailable — nothing critical depends on it. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+<style>
+/* ============================================================
+   DESIGN TOKENS
+   ============================================================ */
+:root{
+  --ink:#0f172a; --ink-soft:#1e293b; --surface:#fff; --bg:#eaeef4;
+  --line:#dde3ec; --text:#1f2937; --muted:#64748b;
+  --primary:#6366f1; --primary-d:#4f46e5; --teal:#0ea5b7; --teal-d:#0c8797;
+  --ok:#16a34a; --bad:#e11d48; --off:#94a3b8;
+  --radius:14px; --radius-sm:10px;
+  --shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.08);
+  --shadow-sm:0 1px 3px rgba(15,23,42,.10);
+}
+*{ box-sizing:border-box; margin:0; padding:0; }
+body{
+  font-family:'Inter', system-ui, -apple-system, sans-serif; color:var(--text);
+  background:radial-gradient(1200px 600px at 10% -10%, #f3f6fb 0%, transparent 60%), var(--bg);
+  min-height:100vh; padding:28px 20px 48px; -webkit-font-smoothing:antialiased;
+}
+
+/* Inline SVG icon defaults (stroke-based line icons) */
+svg.i{ width:16px; height:16px; flex:none; stroke:currentColor; stroke-width:2;
+       fill:none; stroke-linecap:round; stroke-linejoin:round; }
+
+/* ---------- Header ---------- */
+.app-header{ max-width:1180px; margin:0 auto 22px; }
+.app-header h1{ font-size:1.35rem; font-weight:700; letter-spacing:-.01em;
+  display:flex; align-items:center; gap:12px; }
+.app-header .brand-mark{ display:inline-grid; place-items:center; width:40px; height:40px;
+  border-radius:12px; background:linear-gradient(135deg, var(--primary), var(--teal));
+  color:#fff; box-shadow:var(--shadow-sm); flex:none; }
+.app-header .brand-mark svg{ width:20px; height:20px; }
+.app-header .sub{ color:var(--muted); font-size:.85rem; margin-top:4px; margin-left:52px; }
+.app-header .sub b{ color:var(--text); font-weight:600; }
+
+/* ---------- Layout ---------- */
+.layout{ max-width:1180px; margin:0 auto; display:grid;
+  grid-template-columns:1.35fr 1fr; gap:22px; align-items:start; }
+.card{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  box-shadow:var(--shadow); overflow:hidden; }
+.card-head{ display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:16px 20px; border-bottom:1px solid var(--line); }
+.card-head h2{ font-size:.95rem; font-weight:600; display:flex; align-items:center; gap:9px; }
+.card-head h2 svg{ color:var(--primary); }
+.card-body{ padding:20px; }
+
+/* ---------- Inputs ---------- */
+.input-grid{ display:grid; grid-template-columns:1fr 1fr; gap:14px 16px; }
+.field{ display:flex; flex-direction:column; gap:6px; }
+.field.wide{ grid-column:1 / -1; }
+.field label{ font-size:.72rem; font-weight:600; text-transform:uppercase;
+  letter-spacing:.04em; color:var(--muted); }
+.field input{ font-family:inherit; font-size:.95rem; color:var(--text); padding:11px 12px;
+  border:1px solid var(--line); border-radius:var(--radius-sm); background:#fbfcfe;
+  transition:border-color .15s, box-shadow .15s; }
+.field input:focus{ outline:none; border-color:var(--primary);
+  box-shadow:0 0 0 3px rgba(99,102,241,.15); background:#fff; }
+
+.sep-readout{ display:flex; align-items:center; justify-content:space-between; padding:9px 12px;
+  border:1px dashed var(--line); border-radius:var(--radius-sm); background:#fbfcfe; height:100%; }
+.sep-readout .sep-label{ font-size:.72rem; color:var(--muted); font-weight:600;
+  text-transform:uppercase; letter-spacing:.04em; }
+.sep-readout .sep-char{ font-family:'JetBrains Mono', ui-monospace, monospace; font-weight:700;
+  font-size:1.5rem; color:var(--teal-d); min-width:1.2em; text-align:center; }
+
+/* ---------- Requirement toggles ---------- */
+.section-label{ font-size:.72rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em;
+  color:var(--muted); margin:20px 0 10px; }
+.toggles{ display:flex; flex-wrap:wrap; gap:9px; }
+.toggle{ display:inline-flex; align-items:center; gap:8px; cursor:pointer; user-select:none;
+  padding:8px 13px 8px 10px; border-radius:999px; border:1px solid var(--line);
+  background:#fbfcfe; font-size:.85rem; font-weight:500; transition:all .14s; }
+.toggle:hover{ border-color:#c4ccda; }
+.toggle .ic{ width:20px; height:20px; border-radius:50%; flex:none; display:grid;
+  place-items:center; font-size:.72rem; font-weight:700; color:#fff; line-height:1; }
+.toggle[data-state="valid"]{ background:#effcf4; border-color:#bbf0cf; }
+.toggle[data-state="valid"]   .ic{ background:var(--ok); }
+.toggle[data-state="invalid"]{ background:#fff1f4; border-color:#f6c8d3; }
+.toggle[data-state="invalid"] .ic{ background:var(--bad); }
+.toggle[data-state="disabled"]{ background:#f4f6f9; border-color:var(--line); color:var(--muted); }
+.toggle[data-state="disabled"] .ic{ background:var(--off); }
+
+/* ---------- Action buttons ---------- */
+.actions{ display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }
+.btn{ font-family:inherit; font-size:.9rem; font-weight:600; cursor:pointer;
+  display:inline-flex; align-items:center; gap:8px; padding:11px 16px;
+  border-radius:var(--radius-sm); border:1px solid transparent;
+  transition:transform .06s, box-shadow .15s, background .15s; }
+.btn:active{ transform:translateY(1px); }
+.btn-primary{ background:var(--primary); color:#fff; box-shadow:var(--shadow-sm); }
+.btn-primary:hover{ background:var(--primary-d); }
+.btn-teal{ background:var(--teal); color:#fff; box-shadow:var(--shadow-sm); }
+.btn-teal:hover{ background:var(--teal-d); }
+.btn-ghost{ background:#fff; border-color:var(--line); color:var(--text); }
+.btn-ghost:hover{ border-color:#c4ccda; background:#fbfcfe; }
+
+/* ---------- Result panel ---------- */
+.result{ margin-top:22px; background:var(--ink); color:#e2e8f0; border-radius:var(--radius);
+  padding:20px; position:relative; box-shadow:inset 0 1px 0 rgba(255,255,255,.04); }
+.result .r-label{ font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; color:#94a3b8;
+  font-weight:600; margin-bottom:10px; display:flex; align-items:center; gap:7px; }
+.pw-line{ display:flex; align-items:center; gap:12px; }
+.pw{ font-family:'JetBrains Mono', ui-monospace, monospace; font-weight:500; font-size:1.35rem;
+  line-height:1.35; color:#f8fafc; word-break:break-all; flex:1; letter-spacing:.5px;
+  transition:opacity .12s; }
+.pw.flash{ opacity:.25; }
+.pw-copy{ flex:none; height:38px; padding:0 12px; border-radius:10px; cursor:pointer;
+  background:var(--ink-soft); border:1px solid #334155; color:#cbd5e1; font-family:inherit;
+  font-size:.8rem; font-weight:600; display:inline-flex; align-items:center; gap:6px;
+  transition:all .14s; }
+.pw-copy:hover{ background:#334155; color:#fff; }
+
+.meta{ display:grid; grid-template-columns:auto 1fr; gap:6px 14px; margin-top:16px;
+  padding-top:16px; border-top:1px solid #24324a; font-size:.82rem; }
+.meta .k{ color:#7c8aa3; font-weight:600; }
+.meta .v{ color:#cbd5e1; }
+.chips{ display:flex; flex-wrap:wrap; gap:6px; }
+.chip{ font-family:'JetBrains Mono', ui-monospace, monospace; font-size:.75rem; font-weight:500;
+  background:var(--ink-soft); border:1px solid #334155; color:#a5b4fc; padding:3px 8px;
+  border-radius:7px; }
+.chip .arrow{ color:#64748b; margin:0 2px; }
+.chip .to{ color:#5eead4; }
+.sep-inline{ font-family:'JetBrains Mono', ui-monospace, monospace; color:#5eead4; font-weight:700;
+  background:var(--ink-soft); border:1px solid #334155; padding:1px 9px; border-radius:7px; }
+
+/* ---------- History ---------- */
+.hist-tools{ display:flex; gap:6px; }
+.tool-btn{ font-family:inherit; font-size:.76rem; font-weight:600; cursor:pointer;
+  padding:7px 11px; border-radius:8px; border:1px solid var(--line); background:#fbfcfe;
+  color:var(--muted); display:inline-flex; align-items:center; gap:6px; transition:all .14s; }
+.tool-btn:hover{ border-color:#c4ccda; color:var(--text); }
+.tool-btn.active{ background:var(--primary); border-color:var(--primary); color:#fff; }
+.tool-btn.danger:hover{ background:#fff1f4; border-color:#f6c8d3; color:var(--bad); }
+
+.count-pill{ font-size:.72rem; font-weight:700; color:var(--primary-d); background:#eef0ff;
+  border:1px solid #dfe1ff; padding:2px 9px; border-radius:999px; }
+
+.hist-search{ position:relative; margin-bottom:12px; }
+.hist-search > svg{ position:absolute; left:11px; top:50%; transform:translateY(-50%);
+  width:15px; height:15px; color:var(--muted); pointer-events:none; }
+.hist-search input{ width:100%; font-family:inherit; font-size:.88rem; color:var(--text);
+  padding:10px 32px 10px 34px; border:1px solid var(--line); border-radius:var(--radius-sm);
+  background:#fbfcfe; transition:border-color .15s, box-shadow .15s; }
+.hist-search input:focus{ outline:none; border-color:var(--primary);
+  box-shadow:0 0 0 3px rgba(99,102,241,.15); background:#fff; }
+.hist-search .clear{ position:absolute; right:8px; top:50%; transform:translateY(-50%);
+  width:22px; height:22px; border:none; background:transparent; color:var(--muted); cursor:pointer;
+  border-radius:6px; font-size:1.05rem; line-height:1; display:none; }
+.hist-search .clear:hover{ background:#f1f3f9; color:var(--text); }
+.hist-search.has-value .clear{ display:grid; place-items:center; }
+
+.hist-list{ display:flex; flex-direction:column; gap:10px; max-height:640px; overflow-y:auto; padding:4px; }
+.hist-empty{ text-align:center; color:var(--muted); padding:44px 16px; }
+.hist-empty svg{ width:34px; height:34px; color:#cbd5e1; margin:0 auto 12px; display:block; }
+.hist-empty p{ font-size:.9rem; }
+.hist-empty .hint{ font-size:.8rem; margin-top:4px; color:#94a3b8; }
+
+.hist-item{ border:1px solid var(--line); border-radius:var(--radius-sm); padding:12px 13px;
+  background:#fff; box-shadow:var(--shadow-sm); position:relative; transition:border-color .14s; }
+.hist-item:hover{ border-color:#c9d2e0; }
+.hist-item .h-pw{ font-family:'JetBrains Mono', ui-monospace, monospace; font-size:.9rem;
+  font-weight:500; color:var(--text); word-break:break-all; padding-right:62px; }
+.hist-item .h-copy,
+.hist-item .h-del{ position:absolute; top:9px; width:26px; height:26px; border:none;
+  border-radius:7px; background:transparent; color:var(--muted); cursor:pointer;
+  display:grid; place-items:center; line-height:1; transition:all .14s; }
+.hist-item .h-del{ right:9px; font-size:1.15rem; }
+.hist-item .h-copy{ right:39px; }
+.hist-item .h-copy svg{ width:14px; height:14px; }
+.hist-item .h-copy:hover{ background:#eef0ff; color:var(--primary-d); }
+.hist-item .h-del:hover{ background:#fff1f4; color:var(--bad); }
+.hist-item .h-fields{ display:flex; flex-wrap:wrap; gap:6px 8px; margin-top:8px; font-size:.74rem; }
+.h-tag{ color:var(--muted); }
+.h-tag b{ color:var(--text); font-weight:600; }
+.hist-item .h-subs{ display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; }
+.h-sub{ font-family:'JetBrains Mono', ui-monospace, monospace; font-size:.68rem; background:#f1f3f9;
+  color:#4f46e5; padding:2px 6px; border-radius:6px; }
+.hist-item .h-time{ font-size:.7rem; color:#94a3b8; margin-top:8px; }
+
+/* ---------- Toast ---------- */
+.toast{ position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px);
+  background:var(--ink); color:#fff; padding:11px 18px; border-radius:10px; font-size:.88rem;
+  font-weight:500; box-shadow:var(--shadow); display:flex; align-items:center; gap:9px;
+  opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:50; }
+.toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+.toast svg{ color:#5eead4; }
+
+/* ---------- Responsive ---------- */
+@media (max-width:880px){ .layout{ grid-template-columns:1fr; } .app-header .sub{ margin-left:0; } }
+@media (max-width:460px){ .input-grid{ grid-template-columns:1fr; } body{ padding:18px 12px 40px; } .pw{ font-size:1.15rem; } }
+</style>
+</head>
+<body>
+
+<!-- ============================ HEADER ============================ -->
+<header class="app-header">
+  <h1>
+    <span class="brand-mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 21 2"/><path d="M16 7l3 3"/><path d="M18 5l3 3"/></svg>
+    </span>
+    Mnemonic Password Generator
+  </h1>
+  <div class="sub">Version <b>1.3</b> &nbsp;•&nbsp; By <b>Gustavo Salazar</b> &nbsp;•&nbsp; leet-style substitution with rules you can enforce or relax</div>
+</header>
+
+<div class="layout">
+
+  <!-- ==================== LEFT: GENERATOR ==================== -->
+  <section class="card">
+    <div class="card-head">
+      <h2>
+        <svg class="i" viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="8" cy="7" r="1.6" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="10" cy="17" r="1.6" fill="currentColor" stroke="none"/></svg>
+        Generator
+      </h2>
+    </div>
+    <div class="card-body">
+
+      <!-- Inputs -->
+      <div class="input-grid">
+        <div class="field wide">
+          <label for="baseName">Base Name</label>
+          <input id="baseName" type="text" value="Base Name" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="link">Link / Suffix</label>
+          <input id="link" type="text" value="anysite.com" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="minLen">Minimum Length</label>
+          <input id="minLen" type="number" value="15" min="15" max="128">
+        </div>
+        <div class="field wide">
+          <div class="sep-readout">
+            <span class="sep-label">Random Separator</span>
+            <span class="sep-char" id="sepChar">!</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Requirement toggles -->
+      <div class="section-label">Requirements — click to enforce or relax (regenerates instantly)</div>
+      <div class="toggles" id="toggles"><!-- injected --></div>
+
+      <!-- Action buttons -->
+      <div class="actions">
+        <button class="btn btn-primary" id="btnGenerate">
+          <svg class="i" viewBox="0 0 24 24"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg> Generate</button>
+        <button class="btn btn-teal" id="btnRandom">
+          <svg class="i" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg> Random!</button>
+        <button class="btn btn-ghost" id="btnCopy">
+          <svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg> Copy</button>
+        <button class="btn btn-ghost" id="btnSave">
+          <svg class="i" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg> Save</button>
+        <button class="btn btn-ghost" id="btnReset">
+          <svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg> Reset</button>
+      </div>
+
+      <!-- Result panel -->
+      <div class="result">
+        <div class="r-label">
+          <svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/></svg>
+          Generated password
+        </div>
+        <div class="pw-line">
+          <div class="pw" id="pwOut">—</div>
+          <button class="pw-copy" id="pwCopy" title="Copy">
+            <svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg> Copy</button>
+        </div>
+        <div class="meta">
+          <span class="k">Substitutions</span>
+          <span class="v"><span class="chips" id="subsOut">none</span></span>
+          <span class="k">Separator</span>
+          <span class="v"><span class="sep-inline" id="sepOut">!</span></span>
+          <span class="k">Length</span>
+          <span class="v" id="lenOut">0</span>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ==================== RIGHT: HISTORY ==================== -->
+  <section class="card">
+    <div class="card-head">
+      <h2>
+        <svg class="i" viewBox="0 0 24 24"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l3 2"/></svg>
+        History <span class="count-pill" id="count">0</span>
+      </h2>
+      <div class="hist-tools">
+        <button class="tool-btn" id="sortAlpha" title="Sort A to Z by password">A–Z</button>
+        <button class="tool-btn active" id="sortDate" title="Sort by newest first">Newest</button>
+        <button class="tool-btn danger" id="clearAll" title="Delete every saved password">Clear History</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="hist-search" id="histSearchWrap">
+        <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="histSearch" type="text" placeholder="Search by base name or link…" autocomplete="off" spellcheck="false">
+        <button class="clear" id="histSearchClear" title="Clear search" aria-label="Clear search">&times;</button>
+      </div>
+      <div class="hist-list" id="histList"><!-- injected --></div>
+    </div>
+  </section>
+
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">
+  <svg class="i" viewBox="0 0 24 24" style="width:15px;height:15px"><path d="M20 6 9 17l-5-5"/></svg>
+  <span id="toastMsg"></span>
+</div>
+
+<script>
+/* ================================================================
+   MNEMONIC PASSWORD GENERATOR — core logic
+   ================================================================ */
+
+/* --- Character pools ------------------------------------------------ */
+const LOWER    = 'abcdefghijklmnopqrstuvwxyz';
+const UPPER    = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const DIGITS   = '0123456789';
+const SPECIALS = '!@#$%^&*';                 // also the separator set
+
+/* --- Substitution table --------------------------------------------
+   Each source character maps to one or more possible targets; when
+   several exist, one is chosen at random. Letters are case-insensitive;
+   digits map back to letter equivalents. */
+const SUBS = {
+  a:['@','4'], b:['8'], c:['(','{','<'], e:['3'], g:['6'],
+  i:['1'], o:['0'], s:['5'], t:['7'], z:['2'],
+  '0':['O','o'], '1':['I','i'], '2':['Z','z'], '3':['E','e'], '4':['A','a'],
+  '5':['S','s'], '6':['G','g'], '7':['T','t'], '8':['B','b'], '9':['g','q']
+};
+function subOptions(ch){
+  if(/[a-zA-Z]/.test(ch)) return SUBS[ch.toLowerCase()] || null;
+  if(/[0-9]/.test(ch))    return SUBS[ch] || null;
+  return null;
+}
+
+/* --- Which character class does a produced char belong to? ---------- */
+function classOf(c){
+  if(/[a-z]/.test(c)) return 'lower';
+  if(/[A-Z]/.test(c)) return 'upper';
+  if(/[0-9]/.test(c)) return 'digit';
+  if(/\s/.test(c))    return 'space';
+  return 'special';
+}
+/* A produced substitution char is allowed only if its class is not
+   currently switched OFF. This keeps the substitution log honest with
+   what actually ends up in the password. */
+function classAllowed(c){
+  const k = classOf(c);
+  if(k === 'space')   return !requirements.nospace;
+  if(k in requirements) return requirements[k];
+  return true;
+}
+
+const rand   = arr => arr[Math.floor(Math.random() * arr.length)];
+const randCh = str => str.charAt(Math.floor(Math.random() * str.length));
+
+/* --- Requirement state (all ON by default) -------------------------- */
+const REQ_DEFS = [
+  { key:'length',  label:'\u226515'  },
+  { key:'lower',   label:'lower'     },
+  { key:'upper',   label:'upper'     },
+  { key:'digit',   label:'digit'     },
+  { key:'special', label:'special'   },
+  { key:'nospace', label:'no space'  }
+];
+let requirements = { length:true, lower:true, upper:true, digit:true, special:true, nospace:true };
+
+/* --- Runtime state -------------------------------------------------- */
+let currentSeparator = null;  // active random separator (null => pick fresh)
+let current = null;           // last generated { password, subs[], separator }
+let history = [];             // saved entries (in-memory)
+let histSort = 'date';        // 'date' | 'alpha'
+let histQuery = '';           // history search text (matches base name / link)
+
+const el = id => document.getElementById(id);
+const baseInput = el('baseName'), linkInput = el('link'), lenInput = el('minLen');
+
+
+/* ================================================================
+   VALIDATION
+   ================================================================ */
+function minLength(){
+  let n = parseInt(lenInput.value, 10);
+  if(isNaN(n)) n = 15;
+  return Math.min(128, Math.max(15, n));   // clamp 15..128
+}
+function validate(pw){
+  return {
+    length:  pw.length >= minLength(),
+    lower:   /[a-z]/.test(pw),
+    upper:   /[A-Z]/.test(pw),
+    digit:   /[0-9]/.test(pw),
+    special: /[^A-Za-z0-9\s]/.test(pw),
+    nospace: !/\s/.test(pw)
+  };
+}
+
+
+/* ================================================================
+   PASSWORD GENERATION
+   ----------------------------------------------------------------
+   Each requirement toggle now changes the output in BOTH directions:
+     • ON  = that character class is guaranteed present (enforced)
+     • OFF = that character class is actively excluded from the password
+   Plus: "special" OFF drops the separator, "\u226515" OFF drops padding,
+   "no space" OFF keeps any space from the Base Name.
+   ================================================================ */
+/* Apply mnemonic substitutions to a piece of text, logging each change.
+   Used for BOTH the base name and the suffix/link so the suffix gets
+   leet-substituted too. Only targets whose class is currently allowed
+   are chosen, so the log matches what ends up in the password. */
+function substitute(text, probability, subsApplied){
+  let out = '';
+  for(const ch of text){
+    const options = (subOptions(ch) || []).filter(classAllowed);
+    if(options.length && Math.random() < probability){
+      const to = rand(options);
+      out += to;
+      subsApplied.push({ from:ch, to });
+    }else{
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function generate(opts = {}){
+  const probability = opts.probability != null ? opts.probability : 0.85;
+  const base   = baseInput.value;
+  const suffix = linkInput.value;
+
+  // 1) Fresh separator for "Random!" (or first run).
+  if(opts.fresh || currentSeparator === null){
+    currentSeparator = randCh(SPECIALS);
+  }
+
+  // 2) Substitute BOTH the base name and the suffix/link.
+  const subsApplied = [];
+  const core    = substitute(base,   probability, subsApplied);
+  const sufMnem = substitute(suffix, probability, subsApplied);
+
+  // 3) Assemble. The separator is a special char, so include it only
+  //    when the "special" requirement is enabled.
+  const sepUsed = requirements.special ? currentSeparator : '';
+  let pw = core + sepUsed + sufMnem;
+
+  // 4) EXCLUDE every class whose toggle is OFF (this is what makes the
+  //    toggles visibly reshape the password).
+  if(!requirements.lower)   pw = pw.replace(/[a-z]/g, '');
+  if(!requirements.upper)   pw = pw.replace(/[A-Z]/g, '');
+  if(!requirements.digit)   pw = pw.replace(/[0-9]/g, '');
+  if(!requirements.special) pw = pw.replace(/[^A-Za-z0-9\s]/g, '');
+  if(requirements.nospace)  pw = pw.replace(/\s+/g, '');   // OFF => keep spaces
+
+  // 5) ENFORCE presence for every class that is ON but missing.
+  const has = validate(pw);
+  if(requirements.lower   && !has.lower)   pw += randCh(LOWER);
+  if(requirements.upper   && !has.upper)   pw += randCh(UPPER);
+  if(requirements.digit   && !has.digit)   pw += randCh(DIGITS);
+  if(requirements.special && !has.special) pw += randCh(SPECIALS);
+
+  // 6) PAD to the minimum length ONLY if the length requirement is ON,
+  //    drawing padding solely from ENABLED classes (never reintroduce
+  //    an excluded one).
+  if(requirements.length){
+    let pool = '';
+    if(requirements.lower)   pool += LOWER;
+    if(requirements.upper)   pool += UPPER;
+    if(requirements.digit)   pool += DIGITS;
+    if(requirements.special) pool += SPECIALS;
+    if(pool){
+      while(pw.length < minLength()) pw += randCh(pool);
+    }
+  }
+
+  // 7) Final space pass.
+  if(requirements.nospace) pw = pw.replace(/\s+/g, '');
+
+  current = { password:pw, subs:subsApplied, separator:sepUsed || null };
+  render();
+}
+
+/* De-duplicate substitution pairs for a tidy display. */
+function uniqueSubs(subs){
+  const seen = new Set(), out = [];
+  for(const s of subs){
+    const key = s.from + '>' + s.to;
+    if(!seen.has(key)){ seen.add(key); out.push(s); }
+  }
+  return out;
+}
+
+
+/* ================================================================
+   RENDERING
+   ================================================================ */
+function render(){
+  if(!current) return;
+  const { password, subs, separator } = current;
+  const results = validate(password);
+
+  const pwOut = el('pwOut');
+  pwOut.classList.add('flash');
+  setTimeout(() => { pwOut.textContent = password || '—'; pwOut.classList.remove('flash'); }, 60);
+
+  el('sepChar').textContent = requirements.special ? (separator || currentSeparator) : 'off';
+  el('sepOut').textContent  = separator || '(none)';
+  el('lenOut').textContent  = password.length + ' characters';
+
+  const subsOut = el('subsOut');
+  const uniq = uniqueSubs(subs);
+  subsOut.innerHTML = uniq.length === 0
+    ? '<span style="color:#64748b">none applied</span>'
+    : uniq.map(s => `<span class="chip">${escapeHtml(s.from)}<span class="arrow">\u2192</span><span class="to">${escapeHtml(s.to)}</span></span>`).join('');
+
+  renderToggles(results);
+}
+
+/* Toggle visuals: disabled(gray)=OFF, valid(green)=ON&met, invalid(red)=ON&unmet. */
+function renderToggles(results){
+  const glyph = { valid:'\u2713', invalid:'\u2715', disabled:'\u25CB' }; // ✓ ✕ ○
+  el('toggles').innerHTML = REQ_DEFS.map(def => {
+    const on = requirements[def.key];
+    let state = 'disabled';
+    if(on) state = (results && results[def.key]) ? 'valid' : 'invalid';
+    return `<div class="toggle" data-key="${def.key}" data-state="${state}" title="Click to ${on?'relax':'enforce'} this rule">
+              <span class="ic">${glyph[state]}</span><span>${def.label}</span>
+            </div>`;
+  }).join('');
+
+  el('toggles').querySelectorAll('.toggle').forEach(t => {
+    t.addEventListener('click', () => {
+      requirements[t.dataset.key] = !requirements[t.dataset.key];
+      generate();   // enforce/relax -> instant regeneration
+    });
+  });
+}
+
+
+/* ================================================================
+   HISTORY
+   ================================================================ */
+/* --- Persistence ---------------------------------------------------
+   History is stored in localStorage so it survives closing the browser.
+   Every call is guarded: if storage is unavailable (e.g. a sandboxed
+   preview or privacy mode), the app simply runs without persistence. */
+const STORE_KEY = 'mpg_history_v1';
+
+function loadHistory(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(!raw) return [];
+    const arr = JSON.parse(raw);
+    // Revive timestamps (stored as ISO strings) back into Date objects.
+    return arr.map(h => ({ ...h, ts: new Date(h.ts) }));
+  }catch(e){ return []; }
+}
+
+function persistHistory(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(history)); }
+  catch(e){ /* storage unavailable — continue in-memory only */ }
+}
+
+function saveCurrent(){
+  if(!current || !current.password) return;
+  history.push({
+    id: Date.now() + '-' + Math.random().toString(36).slice(2,7),
+    password: current.password,
+    baseName: baseInput.value,
+    link:     linkInput.value,
+    subs:     uniqueSubs(current.subs),
+    separator:current.separator,
+    ts:       new Date()
+  });
+  persistHistory();
+  renderHistory();
+  toast('Saved to history');
+}
+
+function renderHistory(){
+  const list = el('histList');
+  el('count').textContent = history.length;
+
+  if(history.length === 0){
+    list.innerHTML = `<div class="hist-empty">
+        <svg class="i" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>
+        <p>No saved passwords yet</p>
+        <p class="hint">Click <b>Save</b> to keep the current one.</p>
+      </div>`;
+    return;
+  }
+
+  // Filter by the search text (matches Base Name or Link/Suffix).
+  let rows = history.slice();
+  if(histQuery){
+    rows = rows.filter(h =>
+      (h.baseName || '').toLowerCase().includes(histQuery) ||
+      (h.link     || '').toLowerCase().includes(histQuery));
+  }
+
+  if(rows.length === 0){
+    list.innerHTML = `<div class="hist-empty">
+        <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <p>No matches for \u201C${escapeHtml(histQuery)}\u201D</p>
+        <p class="hint">Search looks at base name and link.</p>
+      </div>`;
+    return;
+  }
+
+  if(histSort === 'alpha') rows.sort((a,b) => a.password.localeCompare(b.password));
+  else                     rows.sort((a,b) => b.ts - a.ts);
+
+  list.innerHTML = rows.map(item => `
+    <div class="hist-item" data-id="${item.id}">
+      <button class="h-copy" title="Copy password" aria-label="Copy password">
+        <svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+      </button>
+      <button class="h-del" title="Delete" aria-label="Delete">&times;</button>
+      <div class="h-pw">${escapeHtml(item.password)}</div>
+      <div class="h-fields">
+        <span class="h-tag">Base: <b>${escapeHtml(item.baseName || '\u2014')}</b></span>
+        <span class="h-tag">Link: <b>${escapeHtml(item.link || '\u2014')}</b></span>
+      </div>
+      ${item.subs.length ? `<div class="h-subs">${item.subs.map(s =>
+        `<span class="h-sub">${escapeHtml(s.from)}\u2192${escapeHtml(s.to)}</span>`).join('')}</div>` : ''}
+      <div class="h-time">${fmtTime(item.ts)}</div>
+    </div>`).join('');
+
+  list.querySelectorAll('.h-copy').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const id = e.currentTarget.closest('.hist-item').dataset.id;
+      const item = history.find(h => h.id === id);
+      if(item) copyText(item.password);
+    });
+  });
+
+  list.querySelectorAll('.h-del').forEach(btn => {
+    btn.addEventListener('click', e => {
+      const id = e.currentTarget.closest('.hist-item').dataset.id;
+      history = history.filter(h => h.id !== id);
+      persistHistory();
+      renderHistory();
+    });
+  });
+}
+
+function fmtTime(d){
+  return d.toLocaleString(undefined, {
+    year:'numeric', month:'short', day:'numeric',
+    hour:'2-digit', minute:'2-digit', second:'2-digit'
+  });
+}
+
+
+/* ================================================================
+   CLIPBOARD + TOAST + ESCAPING
+   ================================================================ */
+function copyText(text){
+  if(!text) return;
+  const done = () => toast('Copied to clipboard');
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  }else{
+    fallbackCopy(text, done);
+  }
+}
+function copyCurrent(){
+  if(current) copyText(current.password);
+}
+function fallbackCopy(text, done){
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); done(); }catch(e){}
+  document.body.removeChild(ta);
+}
+
+let toastTimer;
+function toast(msg){
+  el('toastMsg').textContent = msg;
+  const t = el('toast'); t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, c => (
+    { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]
+  ));
+}
+
+
+/* ================================================================
+   INPUT GUARDS + WIRING
+   ================================================================ */
+function guardSpaces(input){
+  input.addEventListener('input', () => {
+    const cleaned = input.value.replace(/\s+/g, '');
+    if(cleaned !== input.value){
+      const pos = input.selectionStart - 1;
+      input.value = cleaned;
+      input.setSelectionRange(Math.max(0,pos), Math.max(0,pos));
+    }
+    generate();
+  });
+}
+guardSpaces(baseInput);
+guardSpaces(linkInput);
+lenInput.addEventListener('input', () => generate());
+
+el('btnGenerate').addEventListener('click', () => generate());
+el('btnRandom')  .addEventListener('click', () => generate({ fresh:true, probability:1 }));
+el('btnCopy')    .addEventListener('click', copyCurrent);
+el('pwCopy')     .addEventListener('click', copyCurrent);
+el('btnSave')    .addEventListener('click', saveCurrent);
+el('btnReset')   .addEventListener('click', resetAll);
+
+el('sortDate') .addEventListener('click', () => setSort('date'));
+el('sortAlpha').addEventListener('click', () => setSort('alpha'));
+el('clearAll') .addEventListener('click', () => {
+  if(history.length === 0) return;
+  if(confirm('Clear history — delete all ' + history.length + ' saved password(s)? This cannot be undone.')){
+    history = []; persistHistory(); renderHistory(); toast('History cleared');
+  }
+});
+
+function setSort(mode){
+  histSort = mode;
+  el('sortDate') .classList.toggle('active', mode === 'date');
+  el('sortAlpha').classList.toggle('active', mode === 'alpha');
+  renderHistory();
+}
+
+// History search — filters saved entries by base name or link.
+el('histSearch').addEventListener('input', e => {
+  histQuery = e.target.value.trim().toLowerCase();
+  el('histSearchWrap').classList.toggle('has-value', e.target.value.length > 0);
+  renderHistory();
+});
+el('histSearchClear').addEventListener('click', () => {
+  el('histSearch').value = '';
+  histQuery = '';
+  el('histSearchWrap').classList.remove('has-value');
+  renderHistory();
+  el('histSearch').focus();
+});
+
+function resetAll(){
+  baseInput.value = 'Base Name';
+  linkInput.value = 'anysite.com';
+  lenInput.value  = 15;
+  requirements = { length:true, lower:true, upper:true, digit:true, special:true, nospace:true };
+  currentSeparator = null;                  // force a fresh separator
+  generate({ fresh:true, probability:0.85 });
+  toast('Defaults restored');
+}
+
+/* ================================================================
+   INIT
+   ================================================================ */
+renderToggles(null);
+history = loadHistory();   // restore saved passwords from previous sessions
+renderHistory();
+generate({ fresh:true });
+</script>
+</body>
+</html>
